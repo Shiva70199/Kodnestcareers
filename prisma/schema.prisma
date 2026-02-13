@@ -1,0 +1,133 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// --- Platform & Identity (FR-001, FR-002, FR-004) ---
+model User {
+  id        String    @id @default(cuid())
+  name      String
+  email     String    @unique
+  password  String
+  role      String    @default("student") // student | admin
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  profile   Profile?
+  applications Application[]
+  resumes   Resume[]
+  prepPlans PrepPlan[]
+}
+
+model Profile {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  headline  String?
+  summary   String?
+  skills    String[] // skill taxonomy: e.g. ["JavaScript", "React", "Node.js"]
+  location  String?
+  preferredRoles String[] // e.g. ["Full Stack", "Frontend"]
+  notificationCadence String @default("daily") // instant | daily | weekly
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// --- Job Notification Tracker (FR-101–FR-107) ---
+model Job {
+  id          String   @id @default(cuid())
+  title       String
+  company     String
+  location    String
+  salary      String?
+  jobType     String
+  description String
+  source      String
+  url         String
+  relevanceScore Float? // optional; computed or stored
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  applications Application[]
+
+  @@unique([title, company, location])
+}
+
+// Job state: new (no record), saved, applied, rejected, selected, archived (FR-107)
+model Application {
+  id          String   @id @default(cuid())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId      String
+  job         Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  jobId       String
+  status      String   @default("new") // new | saved | applied | rejected | selected | archived
+  appliedDate DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([userId, jobId])
+}
+
+// --- AI Resume Builder (FR-301–FR-307) ---
+model Resume {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title       String   @default("My Resume")
+  templateId  String   @default("modern") // template key
+  linkedJobId String?  // selected job context (FR-402)
+  atsScore    Int?     // 0-100
+  atsFeedback String?  // JSON or text recommendations
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  sections    ResumeSection[]
+}
+
+model ResumeSection {
+  id       String  @id @default(cuid())
+  resumeId String
+  resume   Resume  @relation(fields: [resumeId], references: [id], onDelete: Cascade)
+  type     String  // personal | experience | education | skills | summary
+  content  String  // JSON for structured content
+  sortOrder Int    @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([resumeId])
+}
+
+// --- Placement Readiness (FR-201–FR-207) ---
+model PrepPlan {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobId       String   // linked job (JD)
+  jobTitle    String?
+  company     String?
+  extractedSkills String[] // from JD
+  roundCategories String[] // e.g. aptitude, coding, technical, hr
+  readinessScore Int?    // 0-100
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  tasks       PrepTask[]
+
+  @@unique([userId, jobId])
+}
+
+model PrepTask {
+  id        String   @id @default(cuid())
+  planId    String
+  plan      PrepPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  round     String   // aptitude | coding | technical | hr
+  title     String
+  description String?
+  completed Boolean  @default(false)
+  completedAt DateTime?
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([planId])
+}
